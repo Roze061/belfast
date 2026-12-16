@@ -1,74 +1,168 @@
+
 name: Release CD
 
 on:
-  release:
-    types: [created]
+  workflow_dispatch:
+    inputs:
+      base_version:
+        description: "Upstream base version"
+        required: true
+        type: string
+        default: "3.2.3"
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
-    name: Build and Publish Binaries
+    name: Build Windows, Linux and Assetpack
     runs-on: ubuntu-latest
-
-    strategy:
-      matrix:
-        goos: [linux, windows]
-        goarch: [amd64]
+    timeout-minutes: 30
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Build admin panel
+        working-directory: admin
+        run: |
+          npm ci
+          npm run build
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.25.5"
+          go-version-file: go.mod
+          cache: false
 
-      - name: Compile Go code
+      - name: Generate release version
+        id: version
+        env:
+          BASE_VERSION: ${{ inputs.base_version }}
         run: |
-          mkdir -p build
-          GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} BINARY_DIR=build make build
-          server_output="build/belfast-server-${{ matrix.goos }}-${{ matrix.goarch }}"
-          server_source="build/belfast"
-          if [ "${{ matrix.goos }}" = "windows" ]; then
-            server_source="${server_source}.exe"
-            server_output="${server_output}.exe"
+          if [[ ! "$BASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid base version: $BASE_VERSION"
+            exit 1
           fi
-          mv "$server_source" "$server_output"
 
-      - name: Upload binary artifact
+          SHORT_SHA="${GITHUB_SHA::7}"
+          VERSION="v${BASE_VERSION}-${SHORT_SHA}"
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Release version: $VERSION"
+
+      - name: Build binaries
+        run: |
+          mkdir -p dist
+
+          echo "Building Windows server..."
+          GOOS=windows GOARCH=amd64 \
+            go build -trimpath -ldflags "-s -w" \
+            -o dist/belfast-server-windows-amd64.exe \
+            ./cmd/belfast
+
+          echo "Building Linux server..."
+          GOOS=linux GOARCH=amd64 \
+            go build -trimpath -ldflags "-s -w" \
+            -o dist/belfast-server-linux-amd64 \
+            ./cmd/belfast
+
+          echo "Building Windows assetpack..."
+          GOOS=windows GOARCH=amd64 \
+            go build -trimpath -ldflags "-s -w" \
+            -o dist/belfast-assetpack-windows-amd64.exe \
+            ./cmd/assetpack
+
+          echo "Building Linux assetpack..."
+          GOOS=linux GOARCH=amd64 \
+            go build -trimpath -ldflags "-s -w" \
+            -o dist/belfast-assetpack-linux-amd64 \
+            ./cmd/assetpack
+
+      - name: Generate SHA256 checksums
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+
+      - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: belfast-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: build/belfast-*
+          name: release-binaries
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+    outputs:
+      version: ${{ steps.version.outputs.version }}
 
   publish:
-    name: Publish Release Assets
+    name: Publish Draft Release
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Download build artifacts
+      - name: Download release artifacts
         uses: actions/download-artifact@v4
         with:
-          name: belfast-linux-amd64
-          path: build/
+          name: release-binaries
+          path: dist/
 
-      - name: Download build artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: belfast-windows-amd64
-          path: build/
-
-      - name: Publish Release Assets
-        uses: softprops/action-gh-release@v2.0.8
-        with:
-          files: |
-            build/belfast-server-linux-amd64
-            build/belfast-server-windows-amd64.exe
+      - name: Publish Draft Release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.version }}
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          subject="$(gh api \
+            "repos/${GITHUB_REPOSITORY}/commits/${SHORT_SHA}" \
+            --jq '.commit.message' | head -n 1)"
+
+          title="Belfast Server ${TAG}"
+
+          notes="Unofficial Belfast build.
+
+          Based on upstream version: ${TAG#v}
+          Commit: ${SHORT_SHA:0:7}
+          Source: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${SHORT_SHA}
+
+          Changes:
+          ${subject}
+
+          Includes Windows and Linux server binaries,
+          assetpack tools, and SHA256 checksums."
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists. Updating assets..."
+
+            gh release upload "$TAG" dist/* --clobber
+
+            gh release edit "$TAG" \
+              --title "$title" \
+              --notes "$notes" \
+              --draft \
+              --prerelease
+          else
+            echo "Creating new draft release..."
+
+            gh release create "$TAG" dist/* \
+              --target "$SHORT_SHA" \
+              --draft \
+              --prerelease \
+              --title "$title" \
+              --notes "$notes"
+          fi
+
+          echo "Release ready: $TAG"
