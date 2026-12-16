@@ -20,6 +20,7 @@ import (
 // ChapterConst attachments (CHAPTERCELLINFO_P13.item_type)
 const (
 	attachNone   = 0
+	attachBox    = 2
 	attachElite  = 4
 	attachAmbush = 5
 	attachEnemy  = 6
@@ -53,6 +54,9 @@ const bossSpawnFlag = 1
 // chapterDueExtra: the capture's CURRENTCHAPTERINFO.time is start_time plus
 // chapter_template.time plus 365 days.
 const chapterDueExtra = 365 * 24 * 3600
+
+// ChapterConst.BoxEnemy
+const chapterBoxEnemy = 5
 
 // chapterSession is the active sortie, stored as the CURRENTCHAPTERINFO the
 // client gets plus the scripted ambushes already sprung.
@@ -176,6 +180,29 @@ func (session *chapterSession) won() bool {
 	return false
 }
 
+func (session *chapterSession) allEnemiesDefeated() bool {
+	for _, cell := range session.info.GetCellList() {
+		if cell.GetItemFlag() == cellFlagDisabled {
+			continue
+		}
+		switch cell.GetItemType() {
+		case attachEnemy, attachElite:
+			return false
+		case attachBox:
+			box, ok := chapterBoxes[cell.GetItemId()]
+			if !ok || box.Type == chapterBoxEnemy {
+				return false
+			}
+		}
+	}
+	for _, champion := range session.info.GetAiList() {
+		if champion.GetItemFlag() != cellFlagDisabled {
+			return false
+		}
+	}
+	return true
+}
+
 // newChapter lays the chapter out (chapter_template.grids): the fleets on the
 // born cells, the first wave of enemies (spawnWave), the boss cells empty
 // until bossRefresh kills.
@@ -249,7 +276,7 @@ func newChapter(template *chapterTemplate, teams []*protobuf.TEAM_INFO, now uint
 func (game *Game) handleTracking13101(client *connection.Client, req *protobuf.CS_13101) error {
 	ctx := context.Background()
 	template := chapterTemplates[req.GetId()]
-	if template == nil {
+	if template == nil || req.GetLoopFlag() > 1 {
 		return client.Send(&protobuf.SC_13102{Result: result(errRefused)})
 	}
 	running, err := chapterAutoRunning(ctx, game.DB.Queries, client.CommanderID)
@@ -431,6 +458,10 @@ func (game *Game) retreat(ctx context.Context, client *connection.Client, sessio
 			progress.Progress = min(progress.Progress+session.template.progressBoss, 100)
 			progress.DefeatCount++
 			progress.TodayDefeatCount++
+			// Chapter.New reads the all-enemies achievement from take_box_count.
+			if session.template.fullClearStar && session.allEnemiesDefeated() {
+				progress.TakeBoxCount++
+			}
 			if err := queries.SaveChapterProgress(ctx, db.SaveChapterProgressParams(progress)); err != nil {
 				return err
 			}
@@ -519,7 +550,7 @@ func (session *chapterSession) findPath(fromRow, fromColumn, toRow, toColumn uin
 // certain). The investigation term needs fleet stats the server doesn't
 // model, so it is left out; a sprung cell doesn't spring again this sortie.
 func (session *chapterSession) springAmbush(row, column uint32) *protobuf.CHAPTERCELLINFO_P13 {
-	if !session.template.isAmbush || len(session.template.ambushes) == 0 {
+	if session.info.GetLoopFlag() == 1 || !session.template.isAmbush || len(session.template.ambushes) == 0 {
 		return nil
 	}
 	cell := session.cell(row, column)
