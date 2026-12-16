@@ -24,7 +24,39 @@ const (
 	shipEquipSlots = 5
 	// Ship.ENERGY_RECOVER_TIME, the morale tick
 	energyRecoverTime = 360
+	// LOCK_NEW_SHIP, the client's common flag for first acquisitions.
+	lockNewShipFlag = 1000011
 )
+
+func shouldLockNewShip(ctx context.Context, queries *db.Queries, commanderID, groupID uint32) (bool, error) {
+	if !archiveGroups[groupID] {
+		return false, nil
+	}
+	flags, err := queries.ListCommonFlags(ctx, commanderID)
+	if err != nil || !slices.Contains(flags, lockNewShipFlag) {
+		return false, err
+	}
+	groups, err := queries.ListShipGroups(ctx, commanderID)
+	if err != nil {
+		return false, err
+	}
+	for _, group := range groups {
+		if group.GroupID == groupID {
+			return false, nil
+		}
+	}
+	// Older saves may own a ship before its archive entry is backfilled.
+	ships, err := queries.ListShipsByCommander(ctx, commanderID)
+	if err != nil {
+		return false, err
+	}
+	for _, ship := range ships {
+		if shipGroup(ship.TemplateID) == groupID {
+			return false, nil
+		}
+	}
+	return true, nil
+}
 
 // NewShip returns the row for a freshly obtained ship: level 1, morale and
 // level cap from its own ship_data_template (energy, max_level), which every
@@ -59,7 +91,13 @@ func (tx *Tx) AddShip(templateID uint32) (*protobuf.SHIPINFO, error) {
 	if !ok {
 		return nil, fmt.Errorf("ship template %d: %w", templateID, errRefused)
 	}
-	row, err := queries.CreateShip(ctx, NewShip(tx.commanderID, templateID))
+	params := NewShip(tx.commanderID, templateID)
+	isLocked, err := shouldLockNewShip(ctx, queries, tx.commanderID, shipGroup(templateID))
+	if err != nil {
+		return nil, err
+	}
+	params.IsLocked = isLocked
+	row, err := queries.CreateShip(ctx, params)
 	if err != nil {
 		return nil, err
 	}
