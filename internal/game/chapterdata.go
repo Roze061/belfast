@@ -222,7 +222,7 @@ func loadChapterData() error {
 		gamedata.Load("energy_template", &energyStates),
 		func() (err error) {
 			chapterBoxes = nil
-			_, err := gamedata.Feature(gamedata.Load("box_data_template", &chapterBoxes))
+			_, err = gamedata.Feature(gamedata.Load("box_data_template", &chapterBoxes))
 			return err
 		},
 		func() (err error) {
