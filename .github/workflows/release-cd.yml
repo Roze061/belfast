@@ -29,6 +29,22 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Generate release version
+        id: version
+        env:
+          BASE_VERSION: ${{ inputs.base_version }}
+        run: |
+          if [[ ! "$BASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid base version: $BASE_VERSION"
+            exit 1
+          fi
+
+          SHORT_SHA="${GITHUB_SHA::7}"
+          VERSION="v${BASE_VERSION}-${SHORT_SHA}"
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Release version: $VERSION"
+
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -46,22 +62,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-
-      - name: Generate release version
-        id: version
-        env:
-          BASE_VERSION: ${{ inputs.base_version }}
-        run: |
-          if [[ ! "$BASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid base version: $BASE_VERSION"
-            exit 1
-          fi
-
-          SHORT_SHA="${GITHUB_SHA::7}"
-          VERSION="v${BASE_VERSION}-${SHORT_SHA}"
-
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Release version: $VERSION"
 
       - name: Build binaries
         run: |
@@ -104,26 +104,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-
-  publish:
-    name: Publish Draft Release
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - name: Download release artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: release-binaries
-          path: dist/
-
       - name: Publish Draft Release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.build.outputs.version }}
+          TAG: ${{ steps.version.outputs.version }}
           SHORT_SHA: ${{ github.sha }}
         run: |
           subject="$(gh api \
@@ -164,5 +148,3 @@ jobs:
               --title "$title" \
               --notes "$notes"
           fi
-
-          echo "Release ready: $TAG"
