@@ -590,6 +590,8 @@
 "663":{"drop_id":"998334","id":663,"resource_num":880,"resource_type":14,"target_id":101267,"target_type":7,"type":1},
 "664":{"drop_id":"998334","id":664,"resource_num":780,"resource_type":14,"target_id":231211,"target_type":7,"type":1},
 "665":{"drop_id":"998334","id":665,"resource_num":780,"resource_type":14,"target_id":101532,"target_type":7,"type":1},
+"687":{"drop_id":"0","id":687,"resource_num":980,"resource_type":14,"target_id":301296,"target_type":7,"type":1},
+"688":{"drop_id":"0","id":688,"resource_num":980,"resource_type":14,"target_id":202042,"target_type":7,"type":1},
 "998":{"drop_id":"91059","id":998,"resource_num":2000,"resource_type":1,"target_id":408051,"target_type":7,"type":1},
 "1020":{"drop_id":"8249","id":1020,"resource_num":2000,"resource_type":1,"target_id":101061,"target_type":7,"type":1},
 "1142":{"drop_id":"65001","id":1142,"resource_num":2000,"resource_type":1,"target_id":305021,"target_type":7,"type":1},
@@ -749,5 +751,6 @@
 "30003":{"drop_id":"0","id":30003,"resource_num":2000,"resource_type":1,"target_id":333,"target_type":14,"type":1},
 "30004":{"drop_id":"0","id":30004,"resource_num":2000,"resource_type":1,"target_id":334,"target_type":14,"type":1},
 "30005":{"drop_id":"0","id":30005,"resource_num":2000,"resource_type":1,"target_id":335,"target_type":14,"type":1},
-"30006":{"drop_id":"0","id":30006,"resource_num":2000,"resource_type":1,"target_id":336,"target_type":14,"type":1}
+"30006":{"drop_id":"0","id":30006,"resource_num":2000,"resource_type":1,"target_id":336,"target_type":14,"type":1},
+"30007":{"drop_id":"0","id":30007,"resource_num":2000,"resource_type":1,"target_id":337,"target_type":14,"type":1}
 }

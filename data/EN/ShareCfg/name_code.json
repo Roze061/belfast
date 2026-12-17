@@ -449,6 +449,7 @@
 "567":{"code":"Nürnberg META","id":567,"name":"Nürnberg META","nation":0,"type":1},
 "570":{"code":"Max","id":570,"name":"Max","nation":0,"type":1},
 "571":{"code":"Immelmann","id":571,"name":"Immelmann","nation":0,"type":1},
+"572":{"code":"希露·META","id":572,"name":"Z46·META","nation":0,"type":1},
 "10000":{"code":"Type 0 Fighter Model 52","id":10000,"name":"Type 0 Fighter Model 52","nation":0,"type":2},
 "10001":{"code":"Tenzan","id":10001,"name":"Tenzan","nation":0,"type":2},
 "10002":{"code":"F6F Hellcat","id":10002,"name":"F6F Hellcat","nation":0,"type":2},
