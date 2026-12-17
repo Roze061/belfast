@@ -63,7 +63,7 @@
 "342":{"desc":"「メトロスターライトへようこそ。あなたは叶えたい夢はあるかな？」\n<color=#A7A7AA>「夢光のアストリウム」イベント参加</color>","gain_by":"夢光のアストリウム","id":342,"name":"メトロスターライトの夢","scene":[],"time_limit_type":0,"time_second":0},
 "343":{"desc":"「かすかな光があるだけでも、私たちは希望に向けて成長できる」\n<color=#A7A7AA>「妖異奇譚」イベント参加</color>","gain_by":"妖異奇譚","id":343,"name":"新苗の冠","scene":[],"time_limit_type":0,"time_second":0},
 "344":{"desc":"「収容はゴールじゃない。いつかきっと私たちは互いを理解し合える」\n<color=#A7A7AA>「今日も異常な日常」イベント参加</color>","gain_by":"今日も異常な日常","id":344,"name":"妖異襲来","scene":[],"time_limit_type":0,"time_second":0},
-"345":{"desc":"今後開催するイベントにて入手可能","gain_by":"私の主人公くんへ","id":345,"name":"征服者の証","scene":[],"time_limit_type":0,"time_second":0},
+"345":{"desc":"「征服（コンケリール）の道を歩み、偉業を残して伝説を作ろう」\n<color=#A7A7AA>「私の主人公へ」イベント参加で入手</color>","gain_by":"私の主人公くんへ","id":345,"name":"征服者の証","scene":[],"time_limit_type":0,"time_second":0},
 "401":{"desc":"前回人気投票殿堂入り艦船テーマのチャットフレーム\n<color=#A7A7AA>「アズールレーン人気投票2019」殿堂入りページで入手可能</color>","gain_by":"","id":401,"name":"殿堂入り：エンタープライズ","scene":[],"time_limit_type":0,"time_second":0},
 "402":{"desc":"前回人気投票殿堂入り艦船テーマのチャットフレーム\n<color=#A7A7AA>「アズールレーン人気投票2019」殿堂入りページで入手可能</color>","gain_by":"","id":402,"name":"殿堂入り：ベルファスト","scene":[],"time_limit_type":0,"time_second":0},
 "403":{"desc":"前回人気投票殿堂入り艦船テーマのチャットフレーム\n<color=#A7A7AA>「アズールレーン人気投票2019」殿堂入りページで入手可能</color>","gain_by":"","id":403,"name":"殿堂入り：綾波","scene":[],"time_limit_type":0,"time_second":0},

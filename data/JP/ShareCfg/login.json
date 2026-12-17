@@ -95,5 +95,6 @@
 "103":{"bgm":"","date":["timer",[[2026,10,8],[0,0,0]],[[2026,10,15],[10,0,0]]],"effective_channel":0,"id":103,"login_cri":"","login_static":"login_qiye","op_play":0,"op_time":["timer",[[2026,10,1],[0,0,0]],[[2026,10,8],[23,59,59]]]},
 "104":{"bgm":"","date":["timer",[[2026,10,15],[0,0,0]],[[2026,10,22],[16,0,0]]],"effective_channel":0,"id":104,"login_cri":"","login_static":"login_qiye","op_play":0,"op_time":["timer",[[2026,10,15],[0,0,0]],[[2026,10,22],[16,0,0]]]},
 "105":{"bgm":"","date":["timer",[[2026,10,22],[0,0,0]],[[2026,11,5],[16,0,0]]],"effective_channel":0,"id":105,"login_cri":"","login_static":"login","op_play":1,"op_time":["timer",[[2026,10,22],[0,0,0]],[[2026,11,5],[16,0,0]]]},
-"106":{"bgm":"","date":["timer",[[2026,11,24],[0,0,0]],[[2026,12,10],[16,0,0]]],"effective_channel":0,"id":106,"login_cri":"","login_static":"login","op_play":1,"op_time":["timer",[[2026,11,24],[0,0,0]],[[2026,12,10],[16,0,0]]]}
+"106":{"bgm":"","date":["timer",[[2026,11,24],[0,0,0]],[[2026,12,10],[16,0,0]]],"effective_channel":0,"id":106,"login_cri":"","login_static":"login","op_play":1,"op_time":["timer",[[2026,11,24],[0,0,0]],[[2026,12,10],[16,0,0]]]},
+"108":{"bgm":"","date":["timer",[[2026,12,16],[0,0,0]],[[2026,12,24],[16,0,0]]],"effective_channel":0,"id":108,"login_cri":"","login_static":"login_261216","op_play":1,"op_time":["timer",[[2026,12,16],[0,0,0]],[[2026,12,24],[16,0,0]]]}
 }

@@ -642,7 +642,7 @@
 "90402":{"background":"","name":"Strasbourg","nationality":9,"sculpture":"sitelasibao","sculpture_ii":"","ship_group":90402,"type":1},
 "90501":{"background":"","name":"PirateKnight","nationality":0,"sculpture":"rangbaer","sculpture_ii":"","ship_group":90501,"type":1},
 "90502":{"background":"","name":"Clemenceau","nationality":0,"sculpture":"kelaimengsuo","sculpture_ii":"","ship_group":90502,"type":1},
-"90701":{"background":"","name":"Joffre","nationality":0,"sculpture":"xiafei_4","sculpture_ii":"","ship_group":90701,"type":1},
+"90701":{"background":"","name":"Joffre","nationality":9,"sculpture":"xiafei_4","sculpture_ii":"","ship_group":90701,"type":1},
 "99901":{"background":"","name":"GascogneT8","nationality":9,"sculpture":"jiasikenie_3","sculpture_ii":"","ship_group":99901,"type":1},
 "99902":{"background":"","name":"Flandre","nationality":0,"sculpture":"fulandeer_2","sculpture_ii":"","ship_group":99902,"type":1},
 "99999":{"background":"","name":[],"nationality":0,"sculpture":"zhihuiguan","sculpture_ii":"","ship_group":99999,"type":1},
