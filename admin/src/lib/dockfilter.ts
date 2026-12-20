@@ -9,6 +9,7 @@ export interface CatalogShip {
   type: number
   type_name: string
   nation: string
+  collectible: boolean
 }
 
 export interface DockEntry {
@@ -28,7 +29,7 @@ export interface DockEntry {
 
 export const clean = (text: string) => text.replace(/\s+/g, ' ').trim()
 
-export const collectible = (ship: CatalogShip) => !(ship.id >= 900000 && ship.id < 1000000) && !/\(Retrofit\)$/.test(clean(ship.name))
+export const collectible = (ship: CatalogShip) => ship.collectible && !/\(Retrofit\)$/.test(clean(ship.name))
 
 const hullOf: Record<string, string> = {
   Destroyer: 'DD',

@@ -78,6 +78,7 @@ type SC_11003 struct {
 	LoadingPicOpenFlag        *uint32                `protobuf:"varint,53,req,name=loading_pic_open_flag,json=loadingPicOpenFlag" json:"loading_pic_open_flag,omitempty"`
 	LoadingPicIdList_1        []uint32               `protobuf:"varint,54,rep,name=loading_pic_id_list_1,json=loadingPicIdList1" json:"loading_pic_id_list_1,omitempty"`
 	LoadingPicIdList_2        []uint32               `protobuf:"varint,55,rep,name=loading_pic_id_list_2,json=loadingPicIdList2" json:"loading_pic_id_list_2,omitempty"`
+	Illus                     []*SKIN_ILLUS          `protobuf:"bytes,56,rep,name=illus" json:"illus,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
@@ -497,11 +498,18 @@ func (x *SC_11003) GetLoadingPicIdList_2() []uint32 {
 	return nil
 }
 
+func (x *SC_11003) GetIllus() []*SKIN_ILLUS {
+	if x != nil {
+		return x.Illus
+	}
+	return nil
+}
+
 var File_SC_11003_proto protoreflect.FileDescriptor
 
 const file_SC_11003_proto_rawDesc = "" +
 	"\n" +
-	"\x0eSC_11003.proto\x12\abelfast\x1a\x16APPRECIATIONINFO.proto\x1a\x0eCARDINFO.proto\x1a\x0eCOOLDOWN.proto\x1a\x11DISPLAYINFO.proto\x1a\x10IDTIMEINFO.proto\x1a\fKVDATA.proto\x1a\x16LIVINGAREA_COVER.proto\x1a\x15REFUND_SHOPINFO.proto\x1a\x0eRESOURCE.proto\x1a\x16SHIP_TAKING_DATA.proto\"\xa7\x11\n" +
+	"\x0eSC_11003.proto\x12\abelfast\x1a\x16APPRECIATIONINFO.proto\x1a\x0eCARDINFO.proto\x1a\x0eCOOLDOWN.proto\x1a\x11DISPLAYINFO.proto\x1a\x10IDTIMEINFO.proto\x1a\fKVDATA.proto\x1a\x16LIVINGAREA_COVER.proto\x1a\x15REFUND_SHOPINFO.proto\x1a\x0eRESOURCE.proto\x1a\x16SHIP_TAKING_DATA.proto\x1a\x10SKIN_ILLUS.proto\"\xd2\x11\n" +
 	"\bSC_11003\x12\x0e\n" +
 	"\x02id\x18\x01 \x02(\rR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x02(\tR\x04name\x12\x14\n" +
@@ -567,7 +575,8 @@ const file_SC_11003_proto_rawDesc = "" +
 	"\x0fnew_guide_index\x184 \x02(\rR\rnewGuideIndex\x121\n" +
 	"\x15loading_pic_open_flag\x185 \x02(\rR\x12loadingPicOpenFlag\x120\n" +
 	"\x15loading_pic_id_list_1\x186 \x03(\rR\x11loadingPicIdList1\x120\n" +
-	"\x15loading_pic_id_list_2\x187 \x03(\rR\x11loadingPicIdList2B\fZ\n" +
+	"\x15loading_pic_id_list_2\x187 \x03(\rR\x11loadingPicIdList2\x12)\n" +
+	"\x05illus\x188 \x03(\v2\x13.belfast.SKIN_ILLUSR\x05illusB\fZ\n" +
 	"./protobuf"
 
 var (
@@ -595,6 +604,7 @@ var file_SC_11003_proto_goTypes = []any{
 	(*REFUND_SHOPINFO)(nil),  // 8: belfast.REFUND_SHOPINFO
 	(*SHIP_TAKING_DATA)(nil), // 9: belfast.SHIP_TAKING_DATA
 	(*LIVINGAREA_COVER)(nil), // 10: belfast.LIVINGAREA_COVER
+	(*SKIN_ILLUS)(nil),       // 11: belfast.SKIN_ILLUS
 }
 var file_SC_11003_proto_depIdxs = []int32{
 	1,  // 0: belfast.SC_11003.resource_list:type_name -> belfast.RESOURCE
@@ -610,11 +620,12 @@ var file_SC_11003_proto_depIdxs = []int32{
 	9,  // 10: belfast.SC_11003.taking_ship_list:type_name -> belfast.SHIP_TAKING_DATA
 	10, // 11: belfast.SC_11003.cover:type_name -> belfast.LIVINGAREA_COVER
 	2,  // 12: belfast.SC_11003.activity_medals:type_name -> belfast.KVDATA
-	13, // [13:13] is the sub-list for method output_type
-	13, // [13:13] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	11, // 13: belfast.SC_11003.illus:type_name -> belfast.SKIN_ILLUS
+	14, // [14:14] is the sub-list for method output_type
+	14, // [14:14] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_SC_11003_proto_init() }
@@ -632,6 +643,7 @@ func file_SC_11003_proto_init() {
 	file_REFUND_SHOPINFO_proto_init()
 	file_RESOURCE_proto_init()
 	file_SHIP_TAKING_DATA_proto_init()
+	file_SKIN_ILLUS_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
