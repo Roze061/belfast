@@ -45,6 +45,130 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Release version: $VERSION"
 
+      - name: Generate upstream release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_VERSION: ${{ inputs.base_version }}
+          TAG: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          # Automatically detect original upstream repository.
+          REPO_DATA="$(gh api "repos/${GITHUB_REPOSITORY}")"
+
+          UPSTREAM_REPOSITORY="$(jq -r \
+            '.source.full_name // .parent.full_name // .full_name' \
+            <<< "$REPO_DATA")"
+
+          DEFAULT_BRANCH="$(gh api \
+            "repos/${UPSTREAM_REPOSITORY}" \
+            --jq '.default_branch')"
+
+          echo "Upstream: ${UPSTREAM_REPOSITORY}"
+          echo "Default branch: ${DEFAULT_BRANCH}"
+
+          # Fetch upstream branch and tags separately.
+          git remote add upstream \
+            "https://github.com/${UPSTREAM_REPOSITORY}.git"
+
+          git fetch upstream \
+            "+refs/heads/${DEFAULT_BRANCH}:refs/remotes/upstream/${DEFAULT_BRANCH}" \
+            "+refs/tags/*:refs/tags/upstream/*"
+
+          # Fetch fork release tags separately.
+          git fetch origin \
+            "+refs/tags/*:refs/tags/origin/*"
+
+          BASE_TAG="v${BASE_VERSION}"
+          BASE_REF="refs/tags/upstream/${BASE_TAG}"
+
+          if ! git rev-parse -q --verify \
+            "${BASE_REF}^{commit}" >/dev/null; then
+            echo "Upstream base tag not found: ${BASE_TAG}"
+            exit 1
+          fi
+
+          BASE_SHA="$(git rev-parse "${BASE_REF}^{commit}")"
+          UPSTREAM_REF="refs/remotes/upstream/${DEFAULT_BRANCH}"
+
+          # All commits reachable from current build.
+          declare -A CURRENT_COMMITS=()
+
+          while IFS= read -r SHA; do
+            CURRENT_COMMITS["$SHA"]=1
+          done < <(git rev-list "$GITHUB_SHA")
+
+          # Find all commits previously included in published releases.
+          # Includes stable releases and pre-releases.
+          declare -A RELEASED_COMMITS=()
+
+          RELEASE_TAGS="$(gh release list \
+            --repo "$GITHUB_REPOSITORY" \
+            --limit 1000 \
+            --json tagName,isDraft \
+            --jq ".[] | select(.isDraft == false and .tagName != \"${TAG}\") | .tagName")"
+
+          while IFS= read -r RELEASE_TAG; do
+            [[ -z "$RELEASE_TAG" ]] && continue
+
+            RELEASE_REF="refs/tags/origin/${RELEASE_TAG}"
+
+            if ! git rev-parse -q --verify \
+              "${RELEASE_REF}^{commit}" >/dev/null; then
+              echo "Warning: release tag not found: ${RELEASE_TAG}"
+              continue
+            fi
+
+            while IFS= read -r SHA; do
+              RELEASED_COMMITS["$SHA"]=1
+            done < <(git rev-list "${RELEASE_REF}^{commit}")
+
+            echo "Already released: ${RELEASE_TAG}"
+          done <<< "$RELEASE_TAGS"
+
+          # Generate incremental upstream history.
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+
+          {
+            echo "## Changes since ${BASE_TAG}"
+            echo
+            echo "Based on upstream: ${UPSTREAM_REPOSITORY}"
+            echo
+          } > "$NOTES_FILE"
+
+          COUNT=0
+
+          while IFS= read -r SHA; do
+            # Only include upstream commits present in current build.
+            [[ -n "${CURRENT_COMMITS[$SHA]:-}" ]] || continue
+
+            # Never repeat commits included in previous releases.
+            [[ -z "${RELEASED_COMMITS[$SHA]:-}" ]] || continue
+
+            SUBJECT="$(git show -s --format='%s' "$SHA")"
+
+            {
+              echo "- ${SUBJECT}"
+              echo "  [${SHA:0:7}](https://github.com/${UPSTREAM_REPOSITORY}/commit/${SHA})"
+            } >> "$NOTES_FILE"
+
+            COUNT=$((COUNT + 1))
+          done < <(
+            git rev-list --reverse "${BASE_SHA}..${UPSTREAM_REF}"
+          )
+
+          if [[ "$COUNT" -eq 0 ]]; then
+            echo "No new upstream commits."
+            echo "- No new upstream changes." >> "$NOTES_FILE"
+          fi
+
+          echo "Generated ${COUNT} new commits."
+
+          cat "$NOTES_FILE"
+
+          echo "UPSTREAM_REPOSITORY=${UPSTREAM_REPOSITORY}" >> "$GITHUB_ENV"
+          echo "RELEASE_NOTES_FILE=${NOTES_FILE}" >> "$GITHUB_ENV"
+
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -97,54 +221,49 @@ jobs:
           sha256sum * > SHA256SUMS.txt
 
       - name: Upload release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-binaries
           path: dist/*
           if-no-files-found: error
           retention-days: 7
 
-      - name: Publish Draft Release
+      - name: Publish Pre-release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.version }}
+          BASE_VERSION: ${{ inputs.base_version }}
           SHORT_SHA: ${{ github.sha }}
         run: |
-          subject="$(gh api \
-            "repos/${GITHUB_REPOSITORY}/commits/${SHORT_SHA}" \
-            --jq '.commit.message' | head -n 1)"
+          TITLE="Belfast Server ${TAG}"
 
-          title="Belfast Server ${TAG}"
+          NOTES="Unofficial Belfast build.
 
-          notes="Unofficial Belfast build.
-
-          Based on upstream version: ${TAG#v}
+          Based on upstream version: ${BASE_VERSION}
           Commit: ${SHORT_SHA:0:7}
           Source: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${SHORT_SHA}
 
-          Changes:
-          ${subject}
+          $(cat "$RELEASE_NOTES_FILE")
 
           Includes Windows and Linux server binaries,
           assetpack tools, and SHA256 checksums."
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release already exists. Updating assets..."
+            echo "Release already exists. Updating..."
 
             gh release upload "$TAG" dist/* --clobber
 
             gh release edit "$TAG" \
-              --title "$title" \
-              --notes "$notes" \
-              --draft \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --draft=false \
               --prerelease
           else
-            echo "Creating new draft release..."
+            echo "Creating pre-release..."
 
             gh release create "$TAG" dist/* \
               --target "$SHORT_SHA" \
-              --draft \
-              --prerelease \
-              --title "$title" \
-              --notes "$notes"
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --prerelease
           fi
