@@ -34,72 +34,76 @@ jobs:
         env:
           BASE_VERSION: ${{ inputs.base_version }}
         run: |
+          set -euo pipefail
+
           if [[ ! "$BASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid base version: $BASE_VERSION"
+            echo "::error::Invalid base version: $BASE_VERSION"
             exit 1
           fi
 
-          SHORT_SHA="${GITHUB_SHA::7}"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
           VERSION="v${BASE_VERSION}-${SHORT_SHA}"
 
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Release version: $VERSION"
 
-      - name: Generate upstream release notes
+      - name: Generate release notes
         env:
           GH_TOKEN: ${{ github.token }}
-          BASE_VERSION: ${{ inputs.base_version }}
           TAG: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
 
-          # Automatically detect original upstream repository.
+          # Detect fork hierarchy automatically.
           REPO_DATA="$(gh api "repos/${GITHUB_REPOSITORY}")"
 
-          UPSTREAM_REPOSITORY="$(jq -r \
-            '.source.full_name // .parent.full_name // .full_name' \
-            <<< "$REPO_DATA")"
+          BASE_REPOSITORY="$(jq -r '.parent.full_name // empty' <<< "$REPO_DATA")"
+          ORIGINAL_UPSTREAM="$(jq -r '.source.full_name // empty' <<< "$REPO_DATA")"
 
-          DEFAULT_BRANCH="$(gh api \
-            "repos/${UPSTREAM_REPOSITORY}" \
-            --jq '.default_branch')"
+          if [[ -z "$BASE_REPOSITORY" || -z "$ORIGINAL_UPSTREAM" ]]; then
+            echo "::error::Unable to detect fork hierarchy."
+            exit 1
+          fi
 
-          echo "Upstream: ${UPSTREAM_REPOSITORY}"
-          echo "Default branch: ${DEFAULT_BRANCH}"
+          echo "Build repository: ${GITHUB_REPOSITORY}"
+          echo "Parent repository: ${BASE_REPOSITORY}"
+          echo "Original upstream: ${ORIGINAL_UPSTREAM}"
 
-          # Fetch upstream branch and tags separately.
-          git remote add upstream \
-            "https://github.com/${UPSTREAM_REPOSITORY}.git"
+          # Detect parent default branch.
+          PARENT_DATA="$(gh api "repos/${BASE_REPOSITORY}")"
 
-          git fetch upstream \
-            "+refs/heads/${DEFAULT_BRANCH}:refs/remotes/upstream/${DEFAULT_BRANCH}" \
-            "+refs/tags/*:refs/tags/upstream/*"
+          PARENT_BRANCH="$(jq -r '.default_branch' <<< "$PARENT_DATA")"
+
+          # Fetch parent history.
+          git remote add parent \
+            "https://github.com/${BASE_REPOSITORY}.git"
+
+          git fetch parent \
+            "+refs/heads/${PARENT_BRANCH}:refs/remotes/parent/${PARENT_BRANCH}"
+
+          # Find latest common ancestor with parent.
+          BASE_SHA="$(git merge-base \
+            "$GITHUB_SHA" \
+            "refs/remotes/parent/${PARENT_BRANCH}")"
+
+          if [[ -z "$BASE_SHA" ]]; then
+            echo "::error::Unable to determine parent base commit."
+            exit 1
+          fi
+
+          BASE_URL="https://github.com/${BASE_REPOSITORY}/commit/${BASE_SHA}"
+
+          echo "Based on commit: ${BASE_SHA}"
+          echo "Based on URL: ${BASE_URL}"
 
           # Fetch fork release tags separately.
           git fetch origin \
             "+refs/tags/*:refs/tags/origin/*"
 
-          BASE_TAG="v${BASE_VERSION}"
-          BASE_REF="refs/tags/upstream/${BASE_TAG}"
-
-          if ! git rev-parse -q --verify \
-            "${BASE_REF}^{commit}" >/dev/null; then
-            echo "Upstream base tag not found: ${BASE_TAG}"
-            exit 1
-          fi
-
-          BASE_SHA="$(git rev-parse "${BASE_REF}^{commit}")"
-          UPSTREAM_REF="refs/remotes/upstream/${DEFAULT_BRANCH}"
-
-          # All commits reachable from current build.
-          declare -A CURRENT_COMMITS=()
-
-          while IFS= read -r SHA; do
-            CURRENT_COMMITS["$SHA"]=1
-          done < <(git rev-list "$GITHUB_SHA")
-
-          # Find all commits previously included in published releases.
-          # Includes stable releases and pre-releases.
+          # Collect commits already included in published releases.
+          # Includes stable releases and prereleases.
+          # Draft releases are excluded.
+          # Current release is excluded when updating.
           declare -A RELEASED_COMMITS=()
 
           RELEASE_TAGS="$(gh release list \
@@ -115,59 +119,64 @@ jobs:
 
             if ! git rev-parse -q --verify \
               "${RELEASE_REF}^{commit}" >/dev/null; then
-              echo "Warning: release tag not found: ${RELEASE_TAG}"
+              echo "::warning::Release tag not found: ${RELEASE_TAG}"
               continue
             fi
 
             while IFS= read -r SHA; do
               RELEASED_COMMITS["$SHA"]=1
-            done < <(git rev-list "${RELEASE_REF}^{commit}")
+            done < <(
+              git rev-list "${RELEASE_REF}^{commit}"
+            )
 
             echo "Already released: ${RELEASE_TAG}"
+
           done <<< "$RELEASE_TAGS"
 
-          # Generate incremental upstream history.
+          # Generate changelog from all commits in current build.
+          # No author filtering: everyone is included.
           NOTES_FILE="$RUNNER_TEMP/release-notes.md"
 
           {
-            echo "## Changes since ${BASE_TAG}"
-            echo
-            echo "Based on upstream: ${UPSTREAM_REPOSITORY}"
+            echo "## What's Changed"
             echo
           } > "$NOTES_FILE"
 
           COUNT=0
 
           while IFS= read -r SHA; do
-            # Only include upstream commits present in current build.
-            [[ -n "${CURRENT_COMMITS[$SHA]:-}" ]] || continue
 
-            # Never repeat commits included in previous releases.
+            # Skip commits already included in previous releases.
             [[ -z "${RELEASED_COMMITS[$SHA]:-}" ]] || continue
 
             SUBJECT="$(git show -s --format='%s' "$SHA")"
 
             {
               echo "- ${SUBJECT}"
-              echo "  [${SHA:0:7}](https://github.com/${UPSTREAM_REPOSITORY}/commit/${SHA})"
+              echo "  https://github.com/${GITHUB_REPOSITORY}/commit/${SHA}"
             } >> "$NOTES_FILE"
 
             COUNT=$((COUNT + 1))
+
           done < <(
-            git rev-list --reverse "${BASE_SHA}..${UPSTREAM_REF}"
+            git rev-list --reverse "$GITHUB_SHA"
           )
 
           if [[ "$COUNT" -eq 0 ]]; then
-            echo "No new upstream commits."
-            echo "- No new upstream changes." >> "$NOTES_FILE"
+            echo "- No new changes." >> "$NOTES_FILE"
           fi
 
           echo "Generated ${COUNT} new commits."
 
-          cat "$NOTES_FILE"
+          # Export values to following steps.
+          {
+            echo "BASE_REPOSITORY=${BASE_REPOSITORY}"
+            echo "BASE_UPSTREAM_SHA=${BASE_SHA}"
+            echo "ORIGINAL_UPSTREAM=${ORIGINAL_UPSTREAM}"
+            echo "RELEASE_NOTES_FILE=${NOTES_FILE}"
+          } >> "$GITHUB_ENV"
 
-          echo "UPSTREAM_REPOSITORY=${UPSTREAM_REPOSITORY}" >> "$GITHUB_ENV"
-          echo "RELEASE_NOTES_FILE=${NOTES_FILE}" >> "$GITHUB_ENV"
+          cat "$NOTES_FILE"
 
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -235,35 +244,52 @@ jobs:
           BASE_VERSION: ${{ inputs.base_version }}
           SHORT_SHA: ${{ github.sha }}
         run: |
-          TITLE="Belfast Server ${TAG}"
+          set -euo pipefail
 
-          NOTES="Unofficial Belfast build.
+          RELEASE_TITLE="Belfast Server ${TAG}"
 
-          Based on upstream version: ${BASE_VERSION}
-          Commit: ${SHORT_SHA:0:7}
-          Source: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${SHORT_SHA}
+          NOTES_FILE="$RUNNER_TEMP/final-release-notes.md"
 
-          $(cat "$RELEASE_NOTES_FILE")
+          BASE_URL="https://github.com/${BASE_REPOSITORY}/commit/${BASE_UPSTREAM_SHA}"
 
-          Includes Windows and Linux server binaries,
-          assetpack tools, and SHA256 checksums."
+          SOURCE_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${SHORT_SHA}"
 
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release already exists. Updating..."
+          {
+            echo "Unofficial Belfast build."
+            echo
+            echo "Based on upstream version: ${BASE_VERSION}"
+            echo "Original upstream: https://github.com/${ORIGINAL_UPSTREAM}"
+            echo "Based on: ${BASE_URL}"
+            echo
+            echo "Commit: ${SHORT_SHA:0:7}"
+            echo "Source: ${SOURCE_URL}"
+            echo
+            cat "$RELEASE_NOTES_FILE"
+          } > "$NOTES_FILE"
 
-            gh release upload "$TAG" dist/* --clobber
+          echo "Release title: ${RELEASE_TITLE}"
+          cat "$NOTES_FILE"
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Updating existing release..."
+
+            gh release upload "$TAG" dist/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
 
             gh release edit "$TAG" \
-              --title "$TITLE" \
-              --notes "$NOTES" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$RELEASE_TITLE" \
+              --notes-file "$NOTES_FILE" \
               --draft=false \
               --prerelease
           else
-            echo "Creating pre-release..."
+            echo "Creating new pre-release..."
 
             gh release create "$TAG" dist/* \
+              --repo "$GITHUB_REPOSITORY" \
               --target "$SHORT_SHA" \
-              --title "$TITLE" \
-              --notes "$NOTES" \
+              --title "$RELEASE_TITLE" \
+              --notes-file "$NOTES_FILE" \
               --prerelease
           fi
