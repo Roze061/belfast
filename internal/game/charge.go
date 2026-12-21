@@ -40,6 +40,9 @@ func (game *Game) handleCharge(client *connection.Client, req *protobuf.CS_11501
 	if handled, err := game.buyCruisePass(client, req.GetShopId()); handled || err != nil {
 		return err
 	}
+	if handled, err := game.buyChargeGoods(client, req.GetShopId()); handled || err != nil {
+		return err
+	}
 	logger.WithFields("Charge", logger.FieldValue("commander", client.CommanderID), logger.FieldValue("shop", req.GetShopId()), logger.FieldValue("device", req.GetDevice())).Info("purchase refused: no payment provider")
 	return client.Send(&protobuf.SC_11502{Result: result(errChargeDisabled), PayId: proto.String(""), Url: proto.String(""), OrderSign: proto.String("")})
 }

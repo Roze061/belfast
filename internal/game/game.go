@@ -431,6 +431,7 @@ func (game *Game) Register() {
 	packets.Handle(game.handleChargeList)
 	// purchases with money (always refused), Akashi, redeem codes, surveys
 	packets.Handle(game.handleCharge)
+	packets.Handle(game.handleChangeCgPainting)
 	packets.Handle(game.handleRefundCharge)
 	packets.Handle(game.handleChargeConfirm)
 	packets.Handle(game.handleChargeFailed)

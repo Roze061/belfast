@@ -16,14 +16,15 @@ import (
 // shipEntry is a ship as the ship picker lists it: one per ship group, as
 // the template a new ship of it starts as (its lowest).
 type shipEntry struct {
-	ID       uint32 `json:"id"`
-	Group    uint32 `json:"group"`
-	Name     string `json:"name"`
-	Rarity   uint32 `json:"rarity"`
-	Icon     string `json:"icon,omitempty"`
-	Type     uint32 `json:"type"`
-	TypeName string `json:"type_name"`
-	Nation   string `json:"nation"`
+	ID          uint32 `json:"id"`
+	Group       uint32 `json:"group"`
+	Name        string `json:"name"`
+	Rarity      uint32 `json:"rarity"`
+	Icon        string `json:"icon,omitempty"`
+	Type        uint32 `json:"type"`
+	TypeName    string `json:"type_name"`
+	Nation      string `json:"nation"`
+	Collectible bool   `json:"collectible"`
 }
 
 // skinEntry is a ship skin with the ship it's for.
@@ -58,6 +59,11 @@ type pickerTables struct {
 	ships  map[uint32]shipStats
 	skins  map[uint32]skinShip
 	equips map[uint32]equipLevel
+	groups map[uint32]bool
+}
+
+type shipGroupRow struct {
+	GroupType uint32 `json:"group_type"`
 }
 
 var catalogTables = sync.OnceValues(func() (*pickerTables, error) {
@@ -73,7 +79,15 @@ var catalogTables = sync.OnceValues(func() (*pickerTables, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &pickerTables{ships: ships, skins: skins, equips: equips}, nil
+	groupRows, err := gamedata.Table[shipGroupRow]("ship_data_group")
+	if err != nil {
+		return nil, err
+	}
+	groups := make(map[uint32]bool, len(groupRows))
+	for _, row := range groupRows {
+		groups[row.GroupType] = true
+	}
+	return &pickerTables{ships: ships, skins: skins, equips: equips, groups: groups}, nil
 })
 
 // handleCatalogShips lists every ship group, for the ship picker.
@@ -99,6 +113,7 @@ func (server *Server) handleCatalogShips(r *http.Request) (any, error) {
 		byGroup[group] = shipEntry{
 			ID: id, Group: group, Name: ship.Name, Rarity: ship.Rarity, Icon: ship.Icon,
 			Type: stats.Type, TypeName: labels.shipTypes[stats.Type], Nation: labels.nations[stats.Nationality],
+			Collectible: tables.groups[group],
 		}
 	}
 	list := make([]shipEntry, 0, len(byGroup))
