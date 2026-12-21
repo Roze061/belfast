@@ -27,6 +27,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Generate release version
@@ -54,14 +55,14 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Detect fork hierarchy automatically.
+          # Detect repository hierarchy.
           REPO_DATA="$(gh api "repos/${GITHUB_REPOSITORY}")"
 
           BASE_REPOSITORY="$(jq -r '.parent.full_name // empty' <<< "$REPO_DATA")"
           ORIGINAL_UPSTREAM="$(jq -r '.source.full_name // empty' <<< "$REPO_DATA")"
 
-          if [[ -z "$BASE_REPOSITORY" || -z "$ORIGINAL_UPSTREAM" ]]; then
-            echo "::error::Unable to detect fork hierarchy."
+          if [[ -z "$BASE_REPOSITORY" ]]; then
+            echo "::error::Parent repository not found."
             exit 1
           fi
 
@@ -69,41 +70,8 @@ jobs:
           echo "Parent repository: ${BASE_REPOSITORY}"
           echo "Original upstream: ${ORIGINAL_UPSTREAM}"
 
-          # Detect parent default branch.
-          PARENT_DATA="$(gh api "repos/${BASE_REPOSITORY}")"
-
-          PARENT_BRANCH="$(jq -r '.default_branch' <<< "$PARENT_DATA")"
-
-          # Fetch parent history.
-          git remote add parent \
-            "https://github.com/${BASE_REPOSITORY}.git"
-
-          git fetch parent \
-            "+refs/heads/${PARENT_BRANCH}:refs/remotes/parent/${PARENT_BRANCH}"
-
-          # Find latest common ancestor with parent.
-          BASE_SHA="$(git merge-base \
-            "$GITHUB_SHA" \
-            "refs/remotes/parent/${PARENT_BRANCH}")"
-
-          if [[ -z "$BASE_SHA" ]]; then
-            echo "::error::Unable to determine parent base commit."
-            exit 1
-          fi
-
-          BASE_URL="https://github.com/${BASE_REPOSITORY}/commit/${BASE_SHA}"
-
-          echo "Based on commit: ${BASE_SHA}"
-          echo "Based on URL: ${BASE_URL}"
-
-          # Fetch fork release tags separately.
-          git fetch origin \
-            "+refs/tags/*:refs/tags/origin/*"
-
-          # Collect commits already included in published releases.
-          # Includes stable releases and prereleases.
-          # Draft releases are excluded.
-          # Current release is excluded when updating.
+          # Get commit history from current checkout.
+          # No author filtering.
           declare -A RELEASED_COMMITS=()
 
           RELEASE_TAGS="$(gh release list \
@@ -112,29 +80,35 @@ jobs:
             --json tagName,isDraft \
             --jq ".[] | select(.isDraft == false and .tagName != \"${TAG}\") | .tagName")"
 
+          # Collect commits already included in published releases.
           while IFS= read -r RELEASE_TAG; do
             [[ -z "$RELEASE_TAG" ]] && continue
 
-            RELEASE_REF="refs/tags/origin/${RELEASE_TAG}"
+            RELEASE_SHA="$(gh api \
+              "repos/${GITHUB_REPOSITORY}/git/ref/tags/${RELEASE_TAG}" \
+              --jq '.object.sha' 2>/dev/null || true)"
 
-            if ! git rev-parse -q --verify \
-              "${RELEASE_REF}^{commit}" >/dev/null; then
-              echo "::warning::Release tag not found: ${RELEASE_TAG}"
-              continue
+            [[ -n "$RELEASE_SHA" ]] || continue
+
+            RELEASE_TYPE="$(gh api \
+              "repos/${GITHUB_REPOSITORY}/git/ref/tags/${RELEASE_TAG}" \
+              --jq '.object.type' 2>/dev/null || true)"
+
+            if [[ "$RELEASE_TYPE" == "tag" ]]; then
+              RELEASE_SHA="$(gh api \
+                "repos/${GITHUB_REPOSITORY}/git/tags/${RELEASE_SHA}" \
+                --jq '.object.sha')"
             fi
 
             while IFS= read -r SHA; do
               RELEASED_COMMITS["$SHA"]=1
-            done < <(
-              git rev-list "${RELEASE_REF}^{commit}"
-            )
+            done < <(git rev-list "$RELEASE_SHA" 2>/dev/null || true)
 
             echo "Already released: ${RELEASE_TAG}"
 
           done <<< "$RELEASE_TAGS"
 
-          # Generate changelog from all commits in current build.
-          # No author filtering: everyone is included.
+          # Generate changelog.
           NOTES_FILE="$RUNNER_TEMP/release-notes.md"
 
           {
@@ -145,33 +119,27 @@ jobs:
           COUNT=0
 
           while IFS= read -r SHA; do
-
-            # Skip commits already included in previous releases.
             [[ -z "${RELEASED_COMMITS[$SHA]:-}" ]] || continue
 
             SUBJECT="$(git show -s --format='%s' "$SHA")"
 
             {
               echo "- ${SUBJECT}"
-              echo "  https://github.com/${GITHUB_REPOSITORY}/commit/${SHA}"
+              echo "  https://github.com/${BASE_REPOSITORY}/commit/${SHA}"
             } >> "$NOTES_FILE"
 
             COUNT=$((COUNT + 1))
 
-          done < <(
-            git rev-list --reverse "$GITHUB_SHA"
-          )
+          done < <(git rev-list --reverse "$GITHUB_SHA")
 
           if [[ "$COUNT" -eq 0 ]]; then
             echo "- No new changes." >> "$NOTES_FILE"
           fi
 
-          echo "Generated ${COUNT} new commits."
+          echo "Generated ${COUNT} commits."
 
-          # Export values to following steps.
           {
             echo "BASE_REPOSITORY=${BASE_REPOSITORY}"
-            echo "BASE_UPSTREAM_SHA=${BASE_SHA}"
             echo "ORIGINAL_UPSTREAM=${ORIGINAL_UPSTREAM}"
             echo "RELEASE_NOTES_FILE=${NOTES_FILE}"
           } >> "$GITHUB_ENV"
