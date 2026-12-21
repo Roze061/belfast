@@ -70,43 +70,56 @@ jobs:
           echo "Parent repository: ${BASE_REPOSITORY}"
           echo "Original upstream: ${ORIGINAL_UPSTREAM}"
 
-          # Get commit history from current checkout.
-          # No author filtering.
-          declare -A RELEASED_COMMITS=()
+          CURRENT_OWNER="${GITHUB_REPOSITORY%%/*}"
+          declare -A OWN_COMMITS=()
 
-          RELEASE_TAGS="$(gh release list \
-            --repo "$GITHUB_REPOSITORY" \
-            --limit 1000 \
-            --json tagName,isDraft \
-            --jq ".[] | select(.isDraft == false and .tagName != \"${TAG}\") | .tagName")"
-
-          # Collect commits already included in published releases.
-          while IFS= read -r RELEASE_TAG; do
-            [[ -z "$RELEASE_TAG" ]] && continue
-
-            RELEASE_SHA="$(gh api \
-              "repos/${GITHUB_REPOSITORY}/git/ref/tags/${RELEASE_TAG}" \
-              --jq '.object.sha' 2>/dev/null || true)"
-
-            [[ -n "$RELEASE_SHA" ]] || continue
-
-            RELEASE_TYPE="$(gh api \
-              "repos/${GITHUB_REPOSITORY}/git/ref/tags/${RELEASE_TAG}" \
-              --jq '.object.type' 2>/dev/null || true)"
-
-            if [[ "$RELEASE_TYPE" == "tag" ]]; then
-              RELEASE_SHA="$(gh api \
-                "repos/${GITHUB_REPOSITORY}/git/tags/${RELEASE_SHA}" \
-                --jq '.object.sha')"
+          # Determine baseline from history excluding your commits.
+          while IFS= read -r SHA; do
+            AUTHOR="$(git show -s --format='%an' "$SHA")"
+            COMMITTER="$(git show -s --format='%cn' "$SHA")"
+          
+            if [[ "$AUTHOR" == "$CURRENT_OWNER" ||
+                  "$COMMITTER" == "$CURRENT_OWNER" ]]; then
+              OWN_COMMITS["$SHA"]=1
             fi
+          done < <(git rev-list "$GITHUB_SHA")
 
-            while IFS= read -r SHA; do
-              RELEASED_COMMITS["$SHA"]=1
-            done < <(git rev-list "$RELEASE_SHA" 2>/dev/null || true)
+          BASE_UPSTREAM_SHA="$GITHUB_SHA"
 
-            echo "Already released: ${RELEASE_TAG}"
+          while IFS= read -r SHA; do
+            if [[ -z "${OWN_COMMITS[$SHA]:-}" ]]; then
+              BASE_UPSTREAM_SHA="$SHA"
+              break
+            fi
+          done < <(git rev-list "$GITHUB_SHA")
+          echo "Based on upstream SHA: ${BASE_UPSTREAM_SHA}"
 
-          done <<< "$RELEASE_TAGS"
+          # Get previous published release.
+          PREVIOUS_TAG="$(gh release list \
+            --repo "$GITHUB_REPOSITORY" \
+            --exclude-drafts \
+            --limit 1 \
+            --json tagName \
+            --jq '.[0].tagName // empty')"
+
+          # Determine changelog baseline.
+          if [[ -n "$PREVIOUS_TAG" ]]; then
+            echo "Previous release: ${PREVIOUS_TAG}"
+
+            BASE_SHA="$(git rev-parse \
+              "${PREVIOUS_TAG}^{commit}")"
+          else
+            echo "First release: using upstream baseline."
+
+            BASE_SHA="$BASE_UPSTREAM_SHA"
+          fi
+
+          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            echo "::error::Baseline commit not found: ${BASE_SHA}"
+            exit 1
+          fi
+
+          echo "Baseline SHA: ${BASE_SHA}"
 
           # Generate changelog.
           NOTES_FILE="$RUNNER_TEMP/release-notes.md"
@@ -119,7 +132,6 @@ jobs:
           COUNT=0
 
           while IFS= read -r SHA; do
-            [[ -z "${RELEASED_COMMITS[$SHA]:-}" ]] || continue
 
             SUBJECT="$(git show -s --format='%s' "$SHA")"
 
@@ -130,10 +142,12 @@ jobs:
 
             COUNT=$((COUNT + 1))
 
-          done < <(git rev-list --reverse "$GITHUB_SHA")
+          done < <(
+            git rev-list --reverse "${BASE_SHA}..${GITHUB_SHA}"
+          )
 
           if [[ "$COUNT" -eq 0 ]]; then
-            echo "- No new changes." >> "$NOTES_FILE"
+            echo "- No new upstream changes." >> "$NOTES_FILE"
           fi
 
           echo "Generated ${COUNT} commits."
@@ -141,6 +155,8 @@ jobs:
           {
             echo "BASE_REPOSITORY=${BASE_REPOSITORY}"
             echo "ORIGINAL_UPSTREAM=${ORIGINAL_UPSTREAM}"
+            echo "BASE_UPSTREAM_SHA=${BASE_UPSTREAM_SHA}"
+            echo "BASE_URL=https://github.com/${BASE_REPOSITORY}/commit/${BASE_SHA}"
             echo "RELEASE_NOTES_FILE=${NOTES_FILE}"
           } >> "$GITHUB_ENV"
 
